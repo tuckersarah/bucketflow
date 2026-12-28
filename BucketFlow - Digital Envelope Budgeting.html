@@ -1,0 +1,1426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1E3A5F" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>BucketFlow — Big-Bucket Envelope Budgeting</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            sand: '#F7F5F0',
+            linen: '#EFECE4',
+            navy: '#1E3A5F',
+            'navy-dark': '#152942',
+            sage: '#2F6F6D',
+            'sage-light': '#E6F0EF',
+            terracotta: '#B85C4F',
+            'terracotta-light': '#F9ECEA',
+            ink: '#1F2933',
+            muted: '#5F6C7B'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Smooth touch interactions for Samsung tablet */
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      background-color: #F7F5F0;
+      color: #1F2933;
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      overscroll-behavior-y: contain;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #D1CBC0; border-radius: 999px; }
+    /* Modal backdrop transition */
+    .modal-backdrop {
+      transition: opacity 0.2s ease-out;
+    }
+    .modal-panel {
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease-out;
+    }
+    /* Number input spinner removal for clean keypad entry */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] { -moz-appearance: textfield; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-navy text-white shadow-sm sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center border border-white/20">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7l9-4 9 4-9 4-9-4z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l9 4 9-4" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l9 4 9-4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight leading-none">BucketFlow</h1>
+          <p class="text-[11px] sm:text-xs text-white/70 mt-0.5">Local-First Big-Bucket Envelopes</p>
+        </div>
+      </div>
+
+      <!-- Primary Header Actions -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button onclick="openTransferModal()" class="px-3 sm:px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 active:scale-[0.98] transition text-sm font-medium flex items-center gap-2 border border-white/15">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+          </svg>
+          <span class="hidden sm:inline">Transfer</span>
+        </button>
+
+        <button onclick="openDumpModal()" class="px-3.5 sm:px-5 py-2.5 rounded-xl bg-sage hover:bg-[#265c5a] active:scale-[0.98] transition text-sm font-semibold flex items-center gap-2 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" />
+          </svg>
+          <span>Dump Spend</span>
+        </button>
+
+        <button onclick="openBucketModal()" class="p-2.5 sm:px-4 sm:py-2.5 rounded-xl bg-white text-navy hover:bg-linen active:scale-[0.98] transition text-sm font-semibold flex items-center gap-1.5 shadow-sm" title="New Bucket">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span class="hidden md:inline">New Bucket</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+
+    <!-- Auto-Fill Catch-Up Banner (Hidden when empty) -->
+    <div id="autoFillBanner" class="hidden bg-sage-light border border-sage/30 text-navy rounded-2xl p-4 sm:p-5 flex items-start sm:items-center justify-between gap-4 shadow-sm">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-full bg-sage text-white flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <div>
+          <p class="font-semibold text-sm sm:text-base text-navy" id="autoFillBannerTitle">Automatic Fills Applied</p>
+          <p class="text-xs sm:text-sm text-muted mt-0.5" id="autoFillBannerDetail"></p>
+        </div>
+      </div>
+      <button onclick="dismissAutoFillBanner()" class="p-2 rounded-xl hover:bg-sage/10 text-muted hover:text-navy transition shrink-0" aria-label="Dismiss">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Summary Metrics Row -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-black/5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted">Total Available</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-sage"></span>
+        </div>
+        <p id="summaryTotalAvailable" class="text-3xl sm:text-4xl font-bold text-navy mt-2 tabular-nums tracking-tight">$0.00</p>
+        <p id="summaryBucketCount" class="text-xs text-muted mt-1.5">Across 0 buckets</p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-black/5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted">Est. Monthly Auto-Fill</span>
+          <svg class="w-4 h-4 text-sage" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </div>
+        <p id="summaryMonthlyFill" class="text-3xl sm:text-4xl font-bold text-ink mt-2 tabular-nums tracking-tight">$0.00</p>
+        <p class="text-xs text-muted mt-1.5">Normalized across all rules</p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-black/5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted">Next Scheduled Fill</span>
+          <svg class="w-4 h-4 text-navy" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <p id="summaryNextFillDate" class="text-2xl sm:text-3xl font-bold text-ink mt-2 tracking-tight">—</p>
+        <p id="summaryNextFillDetail" class="text-xs text-muted mt-1.5 truncate">No active schedules</p>
+      </div>
+    </section>
+
+    <!-- View Tabs -->
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-black/10 pb-3">
+      <div class="flex items-center gap-2 bg-linen p-1 rounded-xl">
+        <button id="tabBuckets" onclick="switchTab('buckets')" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-white text-navy shadow-sm">
+          Buckets
+        </button>
+        <button id="tabActivity" onclick="switchTab('activity')" class="px-4 py-2 rounded-lg text-sm font-semibold transition text-muted hover:text-ink">
+          Activity Log
+        </button>
+        <button id="tabSettings" onclick="switchTab('settings')" class="px-4 py-2 rounded-lg text-sm font-semibold transition text-muted hover:text-ink">
+          Backups & Tools
+        </button>
+      </div>
+      <div class="text-xs text-muted flex items-center gap-2">
+        <span class="inline-block w-2 h-2 rounded-full bg-sage"></span>
+        <span>Saved locally on this device</span>
+      </div>
+    </div>
+
+    <!-- TAB 1: Buckets Grid -->
+    <section id="viewBuckets" class="space-y-6">
+      <div id="bucketsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- TAB 2: Activity Log -->
+    <section id="viewActivity" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="setActivityFilter('all')" data-filter="all" class="filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-navy text-white transition">All</button>
+          <button onclick="setActivityFilter('spend')" data-filter="spend" class="filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-muted border border-black/10 hover:text-ink transition">Spend Dumps</button>
+          <button onclick="setActivityFilter('fill')" data-filter="fill" class="filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-muted border border-black/10 hover:text-ink transition">Auto-Fills</button>
+          <button onclick="setActivityFilter('transfer')" data-filter="transfer" class="filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-muted border border-black/10 hover:text-ink transition">Transfers</button>
+        </div>
+        <select id="activityBucketFilter" onchange="renderActivity()" class="px-3.5 py-2 rounded-xl bg-white border border-black/10 text-xs font-medium text-ink focus:outline-none focus:ring-2 focus:ring-navy/30">
+          <option value="all">All Buckets</option>
+        </select>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-black/5 overflow-hidden">
+        <div id="activityList" class="divide-y divide-black/5">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Backups & Tools -->
+    <section id="viewSettings" class="hidden grid grid-cols-1 md:grid-cols-2 gap-5">
+      <!-- Auto-Fill Engine Test -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-black/5 space-y-4">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-sage-light text-sage flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-ink">Auto-Fill Catch-Up Engine</h3>
+            <p class="text-sm text-muted mt-1">
+              BucketFlow automatically checks for due fills every time you open the app. You can also test a future month's fill right now.
+            </p>
+          </div>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3 pt-2">
+          <button onclick="runManualDueCheck()" class="flex-1 px-4 py-3 rounded-xl bg-linen hover:bg-[#e5e0d5] text-navy font-semibold text-sm transition">
+            Run Due Fills Check
+          </button>
+          <button onclick="simulateNextMonthFill()" class="flex-1 px-4 py-3 rounded-xl bg-sage hover:bg-[#265c5a] text-white font-semibold text-sm transition shadow-sm">
+            Simulate Next Month
+          </button>
+        </div>
+      </div>
+
+      <!-- Offline Backup & Restore -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-black/5 space-y-4">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-navy/10 text-navy flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-ink">Offline JSON Backup</h3>
+            <p class="text-sm text-muted mt-1">
+              Your data lives only on this tablet. Export a backup file regularly to save it to Downloads or Google Drive.
+            </p>
+          </div>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3 pt-2">
+          <button onclick="exportBackupJSON()" class="flex-1 px-4 py-3 rounded-xl bg-navy hover:bg-navy-dark text-white font-semibold text-sm transition shadow-sm">
+            Export JSON
+          </button>
+          <label class="flex-1 px-4 py-3 rounded-xl bg-linen hover:bg-[#e5e0d5] text-navy font-semibold text-sm transition text-center cursor-pointer">
+            Import JSON
+            <input type="file" accept="application/json,.json" onchange="importBackupJSON(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Reset Demo Data -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-black/5 md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 class="text-base font-bold text-terracotta">Reset Demo Data</h3>
+          <p class="text-sm text-muted mt-0.5">
+            Restore the starter buckets and clear all logged entries. Export a backup first if you want to keep your current data.
+          </p>
+        </div>
+        <button onclick="confirmResetDemoData()" class="px-5 py-3 rounded-xl bg-terracotta-light text-terracotta hover:bg-terracotta hover:text-white font-semibold text-sm transition shrink-0">
+          Reset Everything
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
+    <div id="toastInner" class="px-5 py-3 rounded-2xl bg-navy text-white text-sm font-medium shadow-lg flex items-center gap-2.5">
+      <span id="toastText">Saved</span>
+    </div>
+  </div>
+
+  <!-- MODAL 1: Dump Spend -->
+  <div id="dumpModal" class="fixed inset-0 z-40 hidden items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] p-0 sm:p-4">
+    <div class="modal-panel bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-black/5 flex items-center justify-between bg-sand/60">
+        <h2 class="text-lg font-bold text-navy">Dump Spend</h2>
+        <button onclick="closeModal('dumpModal')" class="p-2 rounded-xl hover:bg-black/5 text-muted">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form onsubmit="handleDumpSubmit(event)" class="p-6 space-y-5">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Bucket</label>
+          <select id="dumpBucketId" required class="w-full px-4 py-3.5 rounded-xl bg-sand border border-black/10 text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-sage"></select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Amount ($)</label>
+          <div class="relative">
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-muted">$</span>
+            <input id="dumpAmount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="0.00" required
+              class="w-full pl-10 pr-4 py-4 rounded-xl bg-sand border border-black/10 text-3xl font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-sage" />
+          </div>
+          <!-- Quick Presets -->
+          <div class="grid grid-cols-5 gap-2 mt-3">
+            <button type="button" onclick="addDumpPreset(25)" class="py-2 rounded-xl bg-linen hover:bg-[#e5e0d5] text-navy text-xs sm:text-sm font-semibold transition">+$25</button>
+            <button type="button" onclick="addDumpPreset(50)" class="py-2 rounded-xl bg-linen hover:bg-[#e5e0d5] text-navy text-xs sm:text-sm font-semibold transition">+$50</button>
+            <button type="button" onclick="addDumpPreset(100)" class="py-2 rounded-xl bg-linen hover:bg-[#e5e0d5] text-navy text-xs sm:text-sm font-semibold transition">+$100</button>
+            <button type="button" onclick="addDumpPreset(250)" class="py-2 rounded-xl bg-linen hover:bg-[#e5e0d5] text-navy text-xs sm:text-sm font-semibold transition">+$250</button>
+            <button type="button" onclick="addDumpPreset(500)" class="py-2 rounded-xl bg-linen hover:bg-[#e5e0d5] text-navy text-xs sm:text-sm font-semibold transition">+$500</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Date</label>
+            <input id="dumpDate" type="date" required class="w-full px-4 py-3 rounded-xl bg-sand border border-black/10 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-sage" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Note (Optional)</label>
+            <input id="dumpNote" type="text" placeholder="e.g., Weekly groceries" class="w-full px-4 py-3 rounded-xl bg-sand border border-black/10 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-sage" />
+          </div>
+        </div>
+
+        <button type="submit" class="w-full py-4 rounded-xl bg-sage hover:bg-[#265c5a] active:scale-[0.99] text-white font-bold text-base shadow-sm transition">
+          Subtract from Bucket
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Transfer Between Buckets -->
+  <div id="transferModal" class="fixed inset-0 z-40 hidden items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] p-0 sm:p-4">
+    <div class="modal-panel bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-black/5 flex items-center justify-between bg-sand/60">
+        <h2 class="text-lg font-bold text-navy">Move Between Buckets</h2>
+        <button onclick="closeModal('transferModal')" class="p-2 rounded-xl hover:bg-black/5 text-muted">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form onsubmit="handleTransferSubmit(event)" class="p-6 space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">From Bucket</label>
+            <select id="transferFromId" required class="w-full px-4 py-3 rounded-xl bg-sand border border-black/10 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-navy"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">To Bucket</label>
+            <select id="transferToId" required class="w-full px-4 py-3 rounded-xl bg-sand border border-black/10 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-navy"></select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Amount ($)</label>
+          <div class="relative">
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-muted">$</span>
+            <input id="transferAmount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="0.00" required
+              class="w-full pl-10 pr-4 py-4 rounded-xl bg-sand border border-black/10 text-3xl font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Note (Optional)</label>
+          <input id="transferNote" type="text" placeholder="e.g., Cover home project overage" class="w-full px-4 py-3 rounded-xl bg-sand border border-black/10 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-navy" />
+        </div>
+
+        <button type="submit" class="w-full py-4 rounded-xl bg-navy hover:bg-navy-dark active:scale-[0.99] text-white font-bold text-base shadow-sm transition">
+          Transfer Funds
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Add / Edit Bucket -->
+  <div id="bucketModal" class="fixed inset-0 z-40 hidden items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] p-0 sm:p-4">
+    <div class="modal-panel bg-white w-full sm:max-w-xl max-h-[92vh] flex flex-col rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-black/5 flex items-center justify-between bg-sand/60 shrink-0">
+        <h2 id="bucketModalTitle" class="text-lg font-bold text-navy">New Bucket</h2>
+        <button onclick="closeModal('bucketModal')" class="p-2 rounded-xl hover:bg-black/5 text-muted">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form onsubmit="handleBucketSave(event)" class="p-6 space-y-5 overflow-y-auto">
+        <input type="hidden" id="editBucketId" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Bucket Name</label>
+            <input id="bucketName" type="text" required placeholder="e.g., Travel & Gear" class="w-full px-4 py-3 rounded-xl bg-sand border border-black/10 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-navy" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Color Tag</label>
+            <select id="bucketColor" class="w-full px-3 py-3 rounded-xl bg-sand border border-black/10 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-navy">
+              <option value="#1E3A5F">Deep Navy</option>
+              <option value="#2F6F6D">Sage Teal</option>
+              <option value="#5E6B52">Olive Moss</option>
+              <option value="#8C6D46">Desert Ochre</option>
+              <option value="#6B5B7B">Slate Plum</option>
+              <option value="#B85C4F">Terracotta</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Current Balance ($)</label>
+            <input id="bucketBalance" type="number" step="0.01" inputmode="decimal" required placeholder="0.00" class="w-full px-4 py-3 rounded-xl bg-sand border border-black/10 text-base font-bold text-ink tabular-nums focus:outline-none focus:ring-2 focus:ring-navy" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Optional Cap ($)</label>
+            <input id="bucketCap" type="number" step="0.01" min="0" inputmode="decimal" placeholder="No cap" class="w-full px-4 py-3 rounded-xl bg-sand border border-black/10 text-base font-medium text-ink tabular-nums focus:outline-none focus:ring-2 focus:ring-navy" />
+          </div>
+        </div>
+
+        <div class="border-t border-black/10 pt-4 space-y-4">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-navy">Auto-Fill Schedule</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Cadence</label>
+              <select id="bucketCadence" onchange="updateCadenceUI()" class="w-full px-4 py-3 rounded-xl bg-sand border border-black/10 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-navy">
+                <option value="monthly">Monthly</option>
+                <option value="weekly">Weekly</option>
+                <option value="biweekly">Biweekly</option>
+                <option value="manual">Manual Only (No Auto-Fill)</option>
+              </select>
+            </div>
+            <div id="fillAmountWrap">
+              <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Fill Amount ($)</label>
+              <input id="bucketFillAmount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" class="w-full px-4 py-3 rounded-xl bg-sand border border-black/10 text-base font-bold text-ink tabular-nums focus:outline-none focus:ring-2 focus:ring-navy" />
+            </div>
+          </div>
+
+          <div id="anchorMonthlyWrap">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Day of Month (1–28)</label>
+            <input id="bucketAnchorDay" type="number" min="1" max="28" value="1" class="w-full sm:w-40 px-4 py-3 rounded-xl bg-sand border border-black/10 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-navy" />
+          </div>
+
+          <div id="anchorWeeklyWrap" class="hidden">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Day of Week</label>
+            <select id="bucketAnchorWeekday" class="w-full sm:w-56 px-4 py-3 rounded-xl bg-sand border border-black/10 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-navy">
+              <option value="0">Sunday</option>
+              <option value="1">Monday</option>
+              <option value="2">Tuesday</option>
+              <option value="3">Wednesday</option>
+              <option value="4">Thursday</option>
+              <option value="5" selected>Friday</option>
+              <option value="6">Saturday</option>
+            </select>
+          </div>
+
+          <div id="anchorBiweeklyWrap" class="hidden">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">Anchor Date (Start of Cycle)</label>
+            <input id="bucketAnchorDate" type="date" class="w-full sm:w-56 px-4 py-3 rounded-xl bg-sand border border-black/10 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-navy" />
+          </div>
+
+          <label class="flex items-start gap-3 p-3.5 rounded-xl bg-sand cursor-pointer">
+            <input id="bucketRollover" type="checkbox" checked class="mt-0.5 w-5 h-5 rounded accent-sage" />
+            <div>
+              <span class="text-sm font-semibold text-ink">Rollover unused balance</span>
+              <p class="text-xs text-muted mt-0.5">When checked, auto-fills add to the current balance. When unchecked, balance resets to the fill amount.</p>
+            </div>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 pt-2">
+          <button type="button" id="deleteBucketBtn" onclick="deleteCurrentBucket()" class="hidden px-4 py-3.5 rounded-xl bg-terracotta-light text-terracotta hover:bg-terracotta hover:text-white font-semibold text-sm transition">
+            Delete
+          </button>
+          <button type="submit" class="flex-1 py-3.5 rounded-xl bg-navy hover:bg-navy-dark active:scale-[0.99] text-white font-bold text-base shadow-sm transition">
+            Save Bucket
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Custom Confirm Modal (No alert/confirm!) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 backdrop-blur-[2px] p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-6 space-y-5">
+      <h3 id="confirmTitle" class="text-lg font-bold text-navy">Confirm Action</h3>
+      <p id="confirmMessage" class="text-sm text-muted"></p>
+      <div class="flex gap-3">
+        <button onclick="resolveConfirm(false)" class="flex-1 py-3 rounded-xl bg-linen hover:bg-[#e5e0d5] text-navy font-semibold text-sm transition">Cancel</button>
+        <button id="confirmOkBtn" onclick="resolveConfirm(true)" class="flex-1 py-3 rounded-xl bg-terracotta hover:bg-[#a14e42] text-white font-semibold text-sm transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // BucketFlow Core Engine (Integer Cents, LocalStorage, Idempotent Auto-Fill)
+    // =========================================================================
+    const STORAGE_KEY = 'bucketflow_state_v1';
+    const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    let state = { buckets: [], entries: [] };
+    let activeTab = 'buckets';
+    let activityFilter = 'all';
+    let confirmCallback = null;
+
+    // Utilities for exact integer-cent math
+    const toCents = (val) => Math.round((parseFloat(val) || 0) * 100);
+    const fmtMoney = (cents) => {
+      const sign = cents < 0 ? '-' : '';
+      const abs = Math.abs(cents) / 100;
+      return sign + '$' + abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+    const todayISO = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const genId = () => 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+
+    // Format day ordinal (1st, 2nd, 3rd, etc.)
+    const ordinal = (n) => {
+      const s = ['th', 'st', 'nd', 'rd'];
+      const v = n % 100;
+      return n + (s[(v - 20) % 10] || s[v] || s[0]);
+    };
+
+    // Period key helpers
+    function getMonthKey(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    }
+    function getISOWeekKey(date) {
+      const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+      const dayNum = d.getUTCDay() || 7;
+      d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+      const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+      return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+    }
+    function getDateKey(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    }
+
+    // Default starter buckets
+    function createDemoState() {
+      const now = new Date();
+      const thisMonthKey = getMonthKey(now);
+      const thisWeekKey = getISOWeekKey(now);
+      const today = todayISO();
+
+      return {
+        buckets: [
+          {
+            id: 'b_bills',
+            name: 'Bills & Living',
+            color: '#1E3A5F',
+            balanceCents: 185000,
+            capCents: null,
+            rollover: true,
+            rule: {
+              cadence: 'monthly',
+              amountCents: 200000,
+              anchorDay: 1,
+              lastAppliedPeriod: thisMonthKey
+            }
+          },
+          {
+            id: 'b_groceries',
+            name: 'Groceries & Fuel',
+            color: '#2F6F6D',
+            balanceCents: 21500,
+            capCents: null,
+            rollover: false,
+            rule: {
+              cadence: 'weekly',
+              amountCents: 25000,
+              anchorWeekday: 5, // Friday
+              lastAppliedPeriod: thisWeekKey
+            }
+          },
+          {
+            id: 'b_travel',
+            name: 'Travel & Gear',
+            color: '#8C6D46',
+            balanceCents: 142000,
+            capCents: 400000,
+            rollover: true,
+            rule: {
+              cadence: 'monthly',
+              amountCents: 35000,
+              anchorDay: 1,
+              lastAppliedPeriod: thisMonthKey
+            }
+          },
+          {
+            id: 'b_home',
+            name: 'Home & Projects',
+            color: '#5E6B52',
+            balanceCents: 78000,
+            capCents: 250000,
+            rollover: true,
+            rule: {
+              cadence: 'monthly',
+              amountCents: 25000,
+              anchorDay: 15,
+              lastAppliedPeriod: thisMonthKey
+            }
+          },
+          {
+            id: 'b_buffer',
+            name: 'Buffer / Savings',
+            color: '#6B5B7B',
+            balanceCents: 320000,
+            capCents: null,
+            rollover: true,
+            rule: {
+              cadence: 'monthly',
+              amountCents: 50000,
+              anchorDay: 1,
+              lastAppliedPeriod: thisMonthKey
+            }
+          }
+        ],
+        entries: [
+          {
+            id: genId(),
+            bucketId: 'b_bills',
+            kind: 'fill',
+            amountCents: 200000,
+            occurredOn: today,
+            note: `Starter auto-fill (${thisMonthKey})`,
+            periodKey: thisMonthKey
+          },
+          {
+            id: genId(),
+            bucketId: 'b_bills',
+            kind: 'spend',
+            amountCents: -15000,
+            occurredOn: today,
+            note: 'Utilities lump sum'
+          },
+          {
+            id: genId(),
+            bucketId: 'b_groceries',
+            kind: 'fill',
+            amountCents: 25000,
+            occurredOn: today,
+            note: `Weekly fill (${thisWeekKey})`,
+            periodKey: thisWeekKey
+          },
+          {
+            id: genId(),
+            bucketId: 'b_groceries',
+            kind: 'spend',
+            amountCents: -3500,
+            occurredOn: today,
+            note: 'Fuel top-off'
+          }
+        ]
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.buckets) && Array.isArray(parsed.entries)) {
+            state = parsed;
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('Could not read localStorage, starting fresh:', err);
+      }
+      state = createDemoState();
+      saveState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        showToast('Storage warning: could not save locally');
+      }
+    }
+
+    // =========================================================================
+    // Idempotent Automatic Catch-Up Fill Engine
+    // =========================================================================
+    function applyFillToBucket(bucket, periodKey, labelDate) {
+      const rule = bucket.rule;
+      if (!rule || rule.amountCents <= 0) return null;
+
+      // Guard against duplicate fill for this exact periodKey
+      const alreadyApplied = state.entries.some(
+        (e) => e.kind === 'fill' && e.bucketId === bucket.id && e.periodKey === periodKey
+      );
+      if (alreadyApplied || rule.lastAppliedPeriod === periodKey) return null;
+
+      const prevBalance = bucket.balanceCents;
+      let newBalance;
+      if (bucket.rollover) {
+        newBalance = prevBalance + rule.amountCents;
+      } else {
+        newBalance = rule.amountCents;
+      }
+
+      if (bucket.capCents !== null && bucket.capCents > 0 && newBalance > bucket.capCents) {
+        newBalance = bucket.capCents;
+      }
+
+      const delta = newBalance - prevBalance;
+      bucket.balanceCents = newBalance;
+      rule.lastAppliedPeriod = periodKey;
+
+      const entry = {
+        id: genId(),
+        bucketId: bucket.id,
+        kind: 'fill',
+        amountCents: delta,
+        occurredOn: labelDate || todayISO(),
+        note: `Auto-fill (${periodKey})${!bucket.rollover ? ' · Reset' : ''}${bucket.capCents && newBalance === bucket.capCents && prevBalance + rule.amountCents > bucket.capCents ? ' · Capped' : ''}`,
+        periodKey
+      };
+      state.entries.unshift(entry);
+      return { bucketName: bucket.name, delta };
+    }
+
+    function runCatchUpFills(asOfDate = new Date()) {
+      const applied = [];
+      const todayMidnight = new Date(asOfDate.getFullYear(), asOfDate.getMonth(), asOfDate.getDate());
+
+      for (const bucket of state.buckets) {
+        const rule = bucket.rule;
+        if (!rule || rule.cadence === 'manual' || !rule.amountCents) continue;
+
+        if (rule.cadence === 'monthly') {
+          const anchorDay = Math.min(28, Math.max(1, parseInt(rule.anchorDay, 10) || 1));
+          const dueThisMonth = new Date(todayMidnight.getFullYear(), todayMidnight.getMonth(), anchorDay);
+          if (todayMidnight >= dueThisMonth) {
+            const pKey = getMonthKey(dueThisMonth);
+            if (!rule.lastAppliedPeriod || pKey > rule.lastAppliedPeriod) {
+              const res = applyFillToBucket(bucket, pKey, getDateKey(dueThisMonth));
+              if (res) applied.push(res);
+            }
+          }
+        } else if (rule.cadence === 'weekly') {
+          const targetWeekday = parseInt(rule.anchorWeekday, 10) ?? 5;
+          const diff = (todayMidnight.getDay() - targetWeekday + 7) % 7;
+          const mostRecentDue = new Date(todayMidnight);
+          mostRecentDue.setDate(todayMidnight.getDate() - diff);
+          const pKey = getISOWeekKey(mostRecentDue);
+          if (!rule.lastAppliedPeriod || pKey > rule.lastAppliedPeriod) {
+            const res = applyFillToBucket(bucket, pKey, getDateKey(mostRecentDue));
+            if (res) applied.push(res);
+          }
+        } else if (rule.cadence === 'biweekly') {
+          if (!rule.anchorDate) continue;
+          const [ay, am, ad] = rule.anchorDate.split('-').map(Number);
+          const anchor = new Date(ay, am - 1, ad);
+          const daysDiff = Math.floor((todayMidnight - anchor) / 86400000);
+          if (daysDiff >= 0) {
+            const cycleIndex = Math.floor(daysDiff / 14);
+            const dueDate = new Date(anchor);
+            dueDate.setDate(anchor.getDate() + cycleIndex * 14);
+            const pKey = getDateKey(dueDate);
+            if (!rule.lastAppliedPeriod || pKey > rule.lastAppliedPeriod) {
+              const res = applyFillToBucket(bucket, pKey, pKey);
+              if (res) applied.push(res);
+            }
+          }
+        }
+      }
+
+      if (applied.length > 0) {
+        saveState();
+        showAutoFillBanner(applied);
+      }
+      return applied;
+    }
+
+    function runManualDueCheck() {
+      const applied = runCatchUpFills(new Date());
+      if (applied.length === 0) {
+        showToast('All scheduled fills are already up to date.');
+      } else {
+        renderAll();
+      }
+    }
+
+    function simulateNextMonthFill() {
+      const now = new Date();
+      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 28);
+      const applied = runCatchUpFills(nextMonth);
+      if (applied.length === 0) {
+        showToast('Next month fills were already simulated.');
+      } else {
+        renderAll();
+        showToast(`Simulated ${applied.length} scheduled fill(s)!`);
+      }
+    }
+
+    function showAutoFillBanner(applied) {
+      const banner = document.getElementById('autoFillBanner');
+      const title = document.getElementById('autoFillBannerTitle');
+      const detail = document.getElementById('autoFillBannerDetail');
+      title.textContent = `Applied ${applied.length} automatic scheduled fill${applied.length > 1 ? 's' : ''}`;
+      detail.textContent = applied.map(a => `${a.bucketName} (${a.delta >= 0 ? '+' : ''}${fmtMoney(a.delta)})`).join(' · ');
+      banner.classList.remove('hidden');
+    }
+
+    function dismissAutoFillBanner() {
+      document.getElementById('autoFillBanner').classList.add('hidden');
+    }
+
+    // Compute next upcoming fill date across all buckets
+    function computeNextFillInfo() {
+      const today = new Date();
+      const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      let soonest = null;
+
+      for (const b of state.buckets) {
+        const r = b.rule;
+        if (!r || r.cadence === 'manual' || !r.amountCents) continue;
+
+        let nextDate = null;
+        if (r.cadence === 'monthly') {
+          const day = Math.min(28, Math.max(1, parseInt(r.anchorDay, 10) || 1));
+          const candidate = new Date(todayMidnight.getFullYear(), todayMidnight.getMonth(), day);
+          if (candidate <= todayMidnight || r.lastAppliedPeriod === getMonthKey(candidate)) {
+            nextDate = new Date(todayMidnight.getFullYear(), todayMidnight.getMonth() + 1, day);
+          } else {
+            nextDate = candidate;
+          }
+        } else if (r.cadence === 'weekly') {
+          const target = parseInt(r.anchorWeekday, 10) ?? 5;
+          let daysUntil = (target - todayMidnight.getDay() + 7) % 7;
+          if (daysUntil === 0) daysUntil = 7;
+          nextDate = new Date(todayMidnight);
+          nextDate.setDate(todayMidnight.getDate() + daysUntil);
+        } else if (r.cadence === 'biweekly' && r.anchorDate) {
+          const [ay, am, ad] = r.anchorDate.split('-').map(Number);
+          const anchor = new Date(ay, am - 1, ad);
+          const daysDiff = Math.floor((todayMidnight - anchor) / 86400000);
+          const nextCycle = daysDiff < 0 ? 0 : Math.floor(daysDiff / 14) + 1;
+          nextDate = new Date(anchor);
+          nextDate.setDate(anchor.getDate() + nextCycle * 14);
+        }
+
+        if (nextDate && (!soonest || nextDate < soonest.date)) {
+          soonest = { date: nextDate, bucketName: b.name, amountCents: r.amountCents };
+        }
+      }
+      return soonest;
+    }
+
+    function formatScheduleBadge(bucket) {
+      const r = bucket.rule;
+      if (!r || r.cadence === 'manual' || !r.amountCents) return 'Manual only';
+      const amt = '+' + fmtMoney(r.amountCents).replace('.00', '');
+      if (r.cadence === 'monthly') return `Monthly · ${ordinal(r.anchorDay || 1)} · ${amt}`;
+      if (r.cadence === 'weekly') return `Weekly · ${WEEKDAYS[r.anchorWeekday ?? 5]} · ${amt}`;
+      if (r.cadence === 'biweekly') return `Biweekly · ${amt}`;
+      return 'Manual';
+    }
+
+    // =========================================================================
+    // Rendering
+    // =========================================================================
+    function renderAll() {
+      renderSummary();
+      renderBuckets();
+      renderActivity();
+      populateBucketSelects();
+    }
+
+    function renderSummary() {
+      const totalCents = state.buckets.reduce((sum, b) => sum + b.balanceCents, 0);
+      const totalEl = document.getElementById('summaryTotalAvailable');
+      totalEl.textContent = fmtMoney(totalCents);
+      totalEl.className = `text-3xl sm:text-4xl font-bold mt-2 tabular-nums tracking-tight ${totalCents < 0 ? 'text-terracotta' : 'text-navy'}`;
+
+      document.getElementById('summaryBucketCount').textContent = `Across ${state.buckets.length} bucket${state.buckets.length === 1 ? '' : 's'}`;
+
+      // Normalized monthly fill estimate
+      let monthlyEst = 0;
+      for (const b of state.buckets) {
+        const r = b.rule;
+        if (!r || !r.amountCents || r.cadence === 'manual') continue;
+        if (r.cadence === 'monthly') monthlyEst += r.amountCents;
+        if (r.cadence === 'weekly') monthlyEst += Math.round((r.amountCents * 52) / 12);
+        if (r.cadence === 'biweekly') monthlyEst += Math.round((r.amountCents * 26) / 12);
+      }
+      document.getElementById('summaryMonthlyFill').textContent = fmtMoney(monthlyEst);
+
+      const nextInfo = computeNextFillInfo();
+      if (nextInfo) {
+        document.getElementById('summaryNextFillDate').textContent = `${MONTHS_SHORT[nextInfo.date.getMonth()]} ${nextInfo.date.getDate()}`;
+        document.getElementById('summaryNextFillDetail').textContent = `${nextInfo.bucketName} · +${fmtMoney(nextInfo.amountCents)}`;
+      } else {
+        document.getElementById('summaryNextFillDate').textContent = '—';
+        document.getElementById('summaryNextFillDetail').textContent = 'No active schedules';
+      }
+    }
+
+    function renderBuckets() {
+      const grid = document.getElementById('bucketsGrid');
+      if (state.buckets.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-white rounded-2xl p-10 text-center border border-dashed border-black/15">
+            <p class="text-base font-semibold text-navy">No buckets yet</p>
+            <p class="text-sm text-muted mt-1">Tap "New Bucket" in the top right to create your first big envelope.</p>
+          </div>`;
+        return;
+      }
+
+      grid.innerHTML = state.buckets.map((b) => {
+        const isNegative = b.balanceCents < 0;
+        const hasCap = b.capCents !== null && b.capCents > 0;
+        const pct = hasCap ? Math.min(100, Math.max(0, Math.round((b.balanceCents / b.capCents) * 100))) : 0;
+
+        return `
+          <div class="bg-white rounded-2xl shadow-sm border ${isNegative ? 'border-terracotta/50 ring-1 ring-terracotta/20' : 'border-black/5'} overflow-hidden flex flex-col justify-between transition hover:shadow-md">
+            <div class="h-1.5 w-full" style="background-color: ${isNegative ? '#B85C4F' : b.color}"></div>
+            <div class="p-5 sm:p-6 flex-1 flex flex-col gap-4">
+              <!-- Card Header -->
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="text-lg font-bold text-ink leading-tight">${escapeHtml(b.name)}</h3>
+                  <span class="inline-flex items-center mt-2 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sand text-muted border border-black/5">
+                    ${formatScheduleBadge(b)}
+                  </span>
+                </div>
+                <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg ${b.rollover ? 'bg-sage-light text-sage' : 'bg-linen text-muted'} shrink-0">
+                  ${b.rollover ? 'Rollover' : 'Reset'}
+                </span>
+              </div>
+
+              <!-- Balance -->
+              <div class="pt-1">
+                <p class="text-3xl sm:text-4xl font-bold tabular-nums tracking-tight ${isNegative ? 'text-terracotta' : 'text-navy'}">
+                  ${fmtMoney(b.balanceCents)}
+                </p>
+                ${isNegative ? `<p class="text-xs font-semibold text-terracotta mt-1">Overspent — transfer from Buffer to cover</p>` : ''}
+              </div>
+
+              <!-- Optional Cap Progress Bar -->
+              ${hasCap ? `
+                <div class="space-y-1.5 pt-1">
+                  <div class="flex justify-between text-xs text-muted font-medium">
+                    <span>Cap progress</span>
+                    <span class="tabular-nums">${pct}% of ${fmtMoney(b.capCents)}</span>
+                  </div>
+                  <div class="w-full h-2.5 rounded-full bg-linen overflow-hidden">
+                    <div class="h-full rounded-full transition-all duration-300" style="width: ${pct}%; background-color: ${isNegative ? '#B85C4F' : b.color}"></div>
+                  </div>
+                </div>
+              ` : `<div class="h-2"></div>`}
+            </div>
+
+            <!-- Card Footer Actions -->
+            <div class="px-4 py-3 bg-sand/60 border-t border-black/5 flex items-center gap-2">
+              <button onclick="openDumpModal('${b.id}')" class="flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-sage hover:text-white border border-black/10 text-navy font-semibold text-sm transition active:scale-[0.98] flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4"/></svg>
+                Dump Spend
+              </button>
+              <button onclick="openBucketModal('${b.id}')" class="py-2.5 px-4 rounded-xl bg-white hover:bg-linen border border-black/10 text-muted hover:text-navy font-semibold text-sm transition active:scale-[0.98]">
+                Edit
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderActivity() {
+      const list = document.getElementById('activityList');
+      const bucketFilter = document.getElementById('activityBucketFilter').value;
+
+      const filtered = state.entries.filter((e) => {
+        if (activityFilter !== 'all' && e.kind !== activityFilter) return false;
+        if (bucketFilter !== 'all' && e.bucketId !== bucketFilter) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="p-10 text-center text-sm text-muted">No entries match this filter.</div>`;
+        return;
+      }
+
+      const bucketMap = Object.fromEntries(state.buckets.map((b) => [b.id, b.name]));
+
+      list.innerHTML = filtered.slice(0, 100).map((e) => {
+        const bName = bucketMap[e.bucketId] || 'Deleted Bucket';
+        const isPos = e.amountCents >= 0;
+        const badgeStyle = e.kind === 'fill'
+          ? 'bg-sage-light text-sage'
+          : e.kind === 'transfer'
+            ? 'bg-navy/10 text-navy'
+            : 'bg-terracotta-light text-terracotta';
+        const label = e.kind === 'fill' ? 'Fill' : e.kind === 'transfer' ? 'Transfer' : 'Spend';
+
+        return `
+          <div class="p-4 sm:px-6 flex items-center justify-between gap-4 hover:bg-sand/40 transition">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide ${badgeStyle}">${label}</span>
+                <span class="font-semibold text-sm text-ink truncate">${escapeHtml(bName)}</span>
+                <span class="text-xs text-muted">${e.occurredOn}</span>
+              </div>
+              ${e.note ? `<p class="text-xs sm:text-sm text-muted mt-1 truncate">${escapeHtml(e.note)}</p>` : ''}
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <span class="text-base sm:text-lg font-bold tabular-nums ${isPos ? 'text-sage' : 'text-ink'}">
+                ${isPos ? '+' : ''}${fmtMoney(e.amountCents)}
+              </span>
+              <button onclick="undoEntry('${e.id}')" title="Undo / Delete entry" class="p-2 rounded-xl text-muted hover:text-terracotta hover:bg-terracotta-light transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function populateBucketSelects() {
+      const options = state.buckets.map((b) => `<option value="${b.id}">${escapeHtml(b.name)} (${fmtMoney(b.balanceCents)})</option>`).join('');
+      const dumpSel = document.getElementById('dumpBucketId');
+      const fromSel = document.getElementById('transferFromId');
+      const toSel = document.getElementById('transferToId');
+      const actSel = document.getElementById('activityBucketFilter');
+
+      if (dumpSel) dumpSel.innerHTML = options;
+      if (fromSel) fromSel.innerHTML = options;
+      if (toSel) toSel.innerHTML = options;
+
+      const prevAct = actSel.value;
+      actSel.innerHTML = `<option value="all">All Buckets</option>` + state.buckets.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');
+      actSel.value = state.buckets.some(b => b.id === prevAct) ? prevAct : 'all';
+    }
+
+    // =========================================================================
+    // Tab & Modal Controls
+    // =========================================================================
+    function switchTab(tab) {
+      activeTab = tab;
+      ['buckets', 'activity', 'settings'].forEach((t) => {
+        const view = document.getElementById('view' + t.charAt(0).toUpperCase() + t.slice(1));
+        const btn = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+        if (t === tab) {
+          view.classList.remove('hidden');
+          btn.className = 'px-4 py-2 rounded-lg text-sm font-semibold transition bg-white text-navy shadow-sm';
+        } else {
+          view.classList.add('hidden');
+          btn.className = 'px-4 py-2 rounded-lg text-sm font-semibold transition text-muted hover:text-ink';
+        }
+      });
+    }
+
+    function setActivityFilter(filter) {
+      activityFilter = filter;
+      document.querySelectorAll('.filter-chip').forEach((chip) => {
+        if (chip.dataset.filter === filter) {
+          chip.className = 'filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-navy text-white transition';
+        } else {
+          chip.className = 'filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-muted border border-black/10 hover:text-ink transition';
+        }
+      });
+      renderActivity();
+    }
+
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    // Dump Spend Modal
+    function openDumpModal(bucketId = null) {
+      if (state.buckets.length === 0) {
+        showToast('Create a bucket first.');
+        return;
+      }
+      populateBucketSelects();
+      if (bucketId) document.getElementById('dumpBucketId').value = bucketId;
+      document.getElementById('dumpAmount').value = '';
+      document.getElementById('dumpDate').value = todayISO();
+      document.getElementById('dumpNote').value = '';
+      openModal('dumpModal');
+      setTimeout(() => document.getElementById('dumpAmount').focus(), 120);
+    }
+
+    function addDumpPreset(amount) {
+      const el = document.getElementById('dumpAmount');
+      const current = parseFloat(el.value) || 0;
+      el.value = (current + amount).toFixed(2);
+    }
+
+    function handleDumpSubmit(e) {
+      e.preventDefault();
+      const bucketId = document.getElementById('dumpBucketId').value;
+      const cents = toCents(document.getElementById('dumpAmount').value);
+      const occurredOn = document.getElementById('dumpDate').value || todayISO();
+      const note = document.getElementById('dumpNote').value.trim();
+
+      if (cents <= 0) return;
+      const bucket = state.buckets.find((b) => b.id === bucketId);
+      if (!bucket) return;
+
+      bucket.balanceCents -= cents;
+      state.entries.unshift({
+        id: genId(),
+        bucketId,
+        kind: 'spend',
+        amountCents: -cents,
+        occurredOn,
+        note: note || 'Spend dump'
+      });
+
+      saveState();
+      renderAll();
+      closeModal('dumpModal');
+      showToast(`Dumped ${fmtMoney(cents)} from ${bucket.name}`);
+    }
+
+    // Transfer Modal
+    function openTransferModal() {
+      if (state.buckets.length < 2) {
+        showToast('Create at least two buckets to transfer funds.');
+        return;
+      }
+      populateBucketSelects();
+      const buffer = state.buckets.find((b) => b.name.toLowerCase().includes('buffer'));
+      if (buffer) document.getElementById('transferFromId').value = buffer.id;
+      const other = state.buckets.find((b) => b.id !== document.getElementById('transferFromId').value);
+      if (other) document.getElementById('transferToId').value = other.id;
+
+      document.getElementById('transferAmount').value = '';
+      document.getElementById('transferNote').value = '';
+      openModal('transferModal');
+    }
+
+    function handleTransferSubmit(e) {
+      e.preventDefault();
+      const fromId = document.getElementById('transferFromId').value;
+      const toId = document.getElementById('transferToId').value;
+      const cents = toCents(document.getElementById('transferAmount').value);
+      const note = document.getElementById('transferNote').value.trim();
+
+      if (fromId === toId) {
+        showToast('Choose two different buckets.');
+        return;
+      }
+      if (cents <= 0) return;
+
+      const fromB = state.buckets.find((b) => b.id === fromId);
+      const toB = state.buckets.find((b) => b.id === toId);
+      if (!fromB || !toB) return;
+
+      fromB.balanceCents -= cents;
+      toB.balanceCents += cents;
+
+      const today = todayISO();
+      const pairId = genId();
+      state.entries.unshift({
+        id: genId(),
+        pairId,
+        bucketId: toId,
+        kind: 'transfer',
+        amountCents: cents,
+        occurredOn: today,
+        note: note || `From ${fromB.name}`
+      });
+      state.entries.unshift({
+        id: genId(),
+        pairId,
+        bucketId: fromId,
+        kind: 'transfer',
+        amountCents: -cents,
+        occurredOn: today,
+        note: note || `To ${toB.name}`
+      });
+
+      saveState();
+      renderAll();
+      closeModal('transferModal');
+      showToast(`Moved ${fmtMoney(cents)} to ${toB.name}`);
+    }
+
+    // Add / Edit Bucket Modal
+    function openBucketModal(bucketId = null) {
+      const isEdit = Boolean(bucketId);
+      document.getElementById('bucketModalTitle').textContent = isEdit ? 'Edit Bucket' : 'New Bucket';
+      document.getElementById('editBucketId').value = bucketId || '';
+      document.getElementById('deleteBucketBtn').classList.toggle('hidden', !isEdit);
+
+      if (isEdit) {
+        const b = state.buckets.find((x) => x.id === bucketId);
+        if (!b) return;
+        document.getElementById('bucketName').value = b.name;
+        document.getElementById('bucketColor').value = b.color || '#1E3A5F';
+        document.getElementById('bucketBalance').value = (b.balanceCents / 100).toFixed(2);
+        document.getElementById('bucketCap').value = b.capCents !== null ? (b.capCents / 100).toFixed(2) : '';
+        document.getElementById('bucketRollover').checked = Boolean(b.rollover);
+        const r = b.rule || { cadence: 'manual', amountCents: 0 };
+        document.getElementById('bucketCadence').value = r.cadence || 'manual';
+        document.getElementById('bucketFillAmount').value = r.amountCents ? (r.amountCents / 100).toFixed(2) : '';
+        document.getElementById('bucketAnchorDay').value = r.anchorDay || 1;
+        document.getElementById('bucketAnchorWeekday').value = r.anchorWeekday ?? 5;
+        document.getElementById('bucketAnchorDate').value = r.anchorDate || todayISO();
+      } else {
+        document.getElementById('bucketName').value = '';
+        document.getElementById('bucketColor').value = '#2F6F6D';
+        document.getElementById('bucketBalance').value = '0.00';
+        document.getElementById('bucketCap').value = '';
+        document.getElementById('bucketRollover').checked = true;
+        document.getElementById('bucketCadence').value = 'monthly';
+        document.getElementById('bucketFillAmount').value = '';
+        document.getElementById('bucketAnchorDay').value = 1;
+        document.getElementById('bucketAnchorWeekday').value = 5;
+        document.getElementById('bucketAnchorDate').value = todayISO();
+      }
+
+      updateCadenceUI();
+      openModal('bucketModal');
+    }
+
+    function updateCadenceUI() {
+      const c = document.getElementById('bucketCadence').value;
+      document.getElementById('fillAmountWrap').classList.toggle('hidden', c === 'manual');
+      document.getElementById('anchorMonthlyWrap').classList.toggle('hidden', c !== 'monthly');
+      document.getElementById('anchorWeeklyWrap').classList.toggle('hidden', c !== 'weekly');
+      document.getElementById('anchorBiweeklyWrap').classList.toggle('hidden', c !== 'biweekly');
+    }
+
+    function handleBucketSave(e) {
+      e.preventDefault();
+      const id = document.getElementById('editBucketId').value;
+      const name = document.getElementById('bucketName').value.trim();
+      const color = document.getElementById('bucketColor').value;
+      const balanceCents = toCents(document.getElementById('bucketBalance').value);
+      const capRaw = document.getElementById('bucketCap').value;
+      const capCents = capRaw !== '' && parseFloat(capRaw) > 0 ? toCents(capRaw) : null;
+      const rollover = document.getElementById('bucketRollover').checked;
+      const cadence = document.getElementById('bucketCadence').value;
+      const fillAmountCents = cadence === 'manual' ? 0 : toCents(document.getElementById('bucketFillAmount').value);
+
+      const rule = {
+        cadence,
+        amountCents: fillAmountCents,
+        anchorDay: parseInt(document.getElementById('bucketAnchorDay').value, 10) || 1,
+        anchorWeekday: parseInt(document.getElementById('bucketAnchorWeekday').value, 10) ?? 5,
+        anchorDate: document.getElementById('bucketAnchorDate').value || todayISO(),
+        lastAppliedPeriod: null
+      };
+
+      if (id) {
+        const existing = state.buckets.find((b) => b.id === id);
+        if (existing) {
+          rule.lastAppliedPeriod = existing.rule?.lastAppliedPeriod || null;
+          Object.assign(existing, { name, color, balanceCents, capCents, rollover, rule });
+        }
+        showToast(`Updated ${name}`);
+      } else {
+        // Default new buckets to current period so they don't immediately double-fill the starting balance
+        if (cadence === 'monthly') rule.lastAppliedPeriod = getMonthKey(new Date());
+        if (cadence === 'weekly') rule.lastAppliedPeriod = getISOWeekKey(new Date());
+        state.buckets.push({
+          id: genId(),
+          name,
+          color,
+          balanceCents,
+          capCents,
+          rollover,
+          rule
+        });
+        showToast(`Created ${name}`);
+      }
+
+      saveState();
+      renderAll();
+      closeModal('bucketModal');
+    }
+
+    function deleteCurrentBucket() {
+      const id = document.getElementById('editBucketId').value;
+      const b = state.buckets.find((x) => x.id === id);
+      if (!b) return;
+      askConfirm('Delete Bucket?', `Remove "${b.name}"? Past activity entries will remain in your log.`, () => {
+        state.buckets = state.buckets.filter((x) => x.id !== id);
+        saveState();
+        renderAll();
+        closeModal('bucketModal');
+        showToast(`Deleted ${b.name}`);
+      });
+    }
+
+    // Undo / Delete Activity Entry
+    function undoEntry(entryId) {
+      const entry = state.entries.find((e) => e.id === entryId);
+      if (!entry) return;
+      askConfirm('Undo Entry?', 'Deleting this entry will reverse its effect on the bucket balance.', () => {
+        if (entry.pairId) {
+          // Undo both legs of a transfer
+          const pair = state.entries.filter((e) => e.pairId === entry.pairId);
+          for (const leg of pair) {
+            const b = state.buckets.find((x) => x.id === leg.bucketId);
+            if (b) b.balanceCents -= leg.amountCents;
+          }
+          state.entries = state.entries.filter((e) => e.pairId !== entry.pairId);
+        } else {
+          const b = state.buckets.find((x) => x.id === entry.bucketId);
+          if (b) b.balanceCents -= entry.amountCents;
+          state.entries = state.entries.filter((e) => e.id !== entryId);
+        }
+        saveState();
+        renderAll();
+        showToast('Entry undone & balance updated');
+      });
+    }
+
+    // =========================================================================
+    // Offline Backup & Data Portability
+    // =========================================================================
+    function exportBackupJSON() {
+      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), app: 'BucketFlow', version: 1, ...state }, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bucketflow-backup-${todayISO()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON downloaded');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed.buckets) || !Array.isArray(parsed.entries)) {
+            throw new Error('Invalid format');
+          }
+          askConfirm('Restore Backup?', `Import ${parsed.buckets.length} buckets and ${parsed.entries.length} entries? This replaces your current data.`, () => {
+            state = { buckets: parsed.buckets, entries: parsed.entries };
+            saveState();
+            renderAll();
+            showToast('Backup restored successfully');
+          });
+        } catch (err) {
+          showToast('Invalid backup JSON file');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function confirmResetDemoData() {
+      askConfirm('Reset All Data?', 'This clears your current buckets and history and restores the starter demo buckets.', () => {
+        state = createDemoState();
+        saveState();
+        dismissAutoFillBanner();
+        renderAll();
+        showToast('Demo data restored');
+      });
+    }
+
+    // =========================================================================
+    // Custom Confirm Modal & Toast
+    // =========================================================================
+    function askConfirm(title, message, onYes) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      confirmCallback = onYes;
+      openModal('confirmModal');
+    }
+
+    function resolveConfirm(yes) {
+      closeModal('confirmModal');
+      if (yes && typeof confirmCallback === 'function') {
+        confirmCallback();
+      }
+      confirmCallback = null;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // Boot App
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      runCatchUpFills(new Date());
+      renderAll();
+    });
+  </script>
+</body>
+</html>
